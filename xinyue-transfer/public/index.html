@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>网盘转存 API · 控制台</title>
+  <meta name="description" content="夸克、百度、阿里云盘、UC 网盘转存 API 调试控制台" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M10 21l6-10 6 10H10z' fill='white'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark">转</span>
+        <div class="brand-text">
+          <strong>网盘转存 API</strong>
+          <small>Quark · Baidu · Aliyun · UC</small>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div class="status-chips" id="statusChips">
+          <span class="chip" data-pan="quark">夸克 · 未配置</span>
+          <span class="chip" data-pan="baidu">百度 · 未配置</span>
+          <span class="chip" data-pan="aliyun">阿里 · 未配置</span>
+          <span class="chip" data-pan="uc">UC · 未配置</span>
+        </div>
+        <button class="btn btn-ghost" id="openSettings">配置凭证</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="hero">
+      <div class="hero-copy">
+        <span class="eyebrow">xinyue-search · netdisk transfer</span>
+        <h1>一个页面完成四网盘转存</h1>
+        <p>
+          基于 xinyue-search 项目的 <code>netdisk</code> 转存逻辑实现：把分享链接转存到你自己的网盘，
+          再生成新的分享链接。支持夸克、百度、阿里云盘、UC，链接可整段粘贴自动解析。
+        </p>
+        <div class="endpoint-pills">
+          <code>POST /api/transfer</code>
+          <code>POST /api/quark/transfer</code>
+          <code>POST /api/baidu/transfer</code>
+          <code>POST /api/aliyun/transfer</code>
+          <code>POST /api/uc/transfer</code>
+          <code>POST /api/verify</code>
+        </div>
+      </div>
+      <div class="hero-side">
+        <div class="tip-card">
+          <strong>使用前先配置凭证</strong>
+          <p>转存必须有对应网盘的登录态：夸克 / 百度 / UC 使用 Cookie，阿里云盘使用 Refresh Token。凭证仅保存在当前浏览器。</p>
+          <button class="btn btn-primary" id="heroSettings">去配置</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid" id="panGrid" aria-live="polite"></section>
+
+    <section class="docs" id="docs">
+      <div class="section-head">
+        <h2>API 文档</h2>
+        <p>所有接口均为 <code>POST application/json</code>，返回结构统一为 <code>{ code, message, data }</code>。</p>
+      </div>
+
+      <div class="doc-block">
+        <h3>请求参数</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>参数</th><th>类型</th><th>必填</th><th>说明</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>url</code></td><td>string</td><td>是</td><td>网盘分享链接，支持整段分享文案；链接中的 <code>pwd=</code> 会自动识别</td></tr>
+              <tr><td><code>code</code></td><td>string</td><td>否</td><td>提取码 / 分享密码（百度有密码时必填，链接自带 <code>pwd=</code> 可留空）</td></tr>
+              <tr><td><code>expired_type</code></td><td>number</td><td>否</td><td>1 正式资源（永久），2 临时资源，默认 1</td></tr>
+              <tr><td><code>isType</code></td><td>number</td><td>否</td><td>1 只校验链接不转存，默认 0</td></tr>
+              <tr><td><code>stoken</code></td><td>string</td><td>否</td><td>夸克 / UC 校验后返回的 stoken，可复用</td></tr>
+              <tr><td><code>ad_fid</code></td><td>string</td><td>否</td><td>夸克分享时附加的文件 fid</td></tr>
+              <tr><td><code>config</code></td><td>object</td><td>否</td><td>凭证与目录配置，会覆盖服务端环境变量</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="doc-block">
+        <h3>config 字段</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>字段</th><th>对应环境变量</th><th>说明</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>quark_cookie</code></td><td>QUARK_COOKIE</td><td>夸克网盘 Cookie</td></tr>
+              <tr><td><code>quark_dir</code> / <code>quark_dir_time</code></td><td>QUARK_DIR / QUARK_DIR_TIME</td><td>正式、临时转存目录 fid，默认 0（根目录）</td></tr>
+              <tr><td><code>uc_cookie</code></td><td>UC_COOKIE</td><td>UC 网盘 Cookie</td></tr>
+              <tr><td><code>uc_dir</code> / <code>uc_dir_time</code></td><td>UC_DIR / UC_DIR_TIME</td><td>转存目录 fid，默认 0</td></tr>
+              <tr><td><code>baidu_cookie</code></td><td>BAIDU_COOKIE</td><td>百度网盘 Cookie</td></tr>
+              <tr><td><code>baidu_dir</code> / <code>baidu_dir_time</code></td><td>BAIDU_DIR / BAIDU_DIR_TIME</td><td>转存目录名，默认「默认转存文件」</td></tr>
+              <tr><td><code>baidu_share_pwd</code></td><td>BAIDU_SHARE_PWD</td><td>百度分享密码，默认 6666</td></tr>
+              <tr><td><code>ali_refresh_token</code></td><td>ALI_REFRESH_TOKEN</td><td>阿里云盘 Refresh Token</td></tr>
+              <tr><td><code>ali_dir</code> / <code>ali_dir_time</code></td><td>ALI_DIR / ALI_DIR_TIME</td><td>转存目录 file_id，默认 root</td></tr>
+              <tr><td><code>banned_keywords</code></td><td>BANNED_KEYWORDS</td><td>逗号分隔的广告关键词，命中后自动删除</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="doc-block">
+        <div class="doc-head-row">
+          <h3>调用示例</h3>
+          <button class="btn btn-mini" id="copyCurl">复制</button>
+        </div>
+        <pre class="code-block" id="curlSample"></pre>
+      </div>
+
+      <div class="doc-block note-block">
+        <h3>说明</h3>
+        <ul>
+          <li>站点启用访问密钥后，所有接口请求需在请求头携带 <code>x-access-key</code>，或在 JSON 中传 <code>access_key</code>；默认每 IP 每分钟 120 次请求。</li>
+          <li>支持百度旧版链接 <code>/share/init?surl=xxx</code>、无协议头链接，以及「链接：… 提取码：xxxx」整段文案。</li>
+          <li>阿里云盘接口对海外服务器调用较敏感，若失败请检查网络出口。</li>
+          <li>转存属于耗时操作，通常需要数秒到数十秒，请勿重复提交。</li>
+          <li>Cookie / Token 属于敏感信息，请勿在公开环境分享。</li>
+          <li>本项目仅供技术学习与个人合法使用，请遵守各网盘服务条款。</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>xinyue-transfer-api · 参考 xinyue-search 网盘转存实现</span>
+    <span id="healthText">接口状态检测中…</span>
+  </footer>
+
+  <div class="auth-gate" id="authGate" hidden>
+    <div class="auth-panel">
+      <span class="auth-mark">锁</span>
+      <h2>需要访问密钥</h2>
+      <p>站点已开启访问保护，请输入访问密钥后继续使用。</p>
+      <div class="auth-form">
+        <input id="authKeyInput" type="password" placeholder="请输入访问密钥" autocomplete="off" />
+        <button class="btn btn-primary" id="authSubmit">验证并进入</button>
+      </div>
+      <p class="auth-error" id="authError"></p>
+    </div>
+  </div>
+
+  <div class="modal" id="settingsModal" hidden>
+    <div class="modal-panel">
+      <div class="modal-head">
+        <h2>凭证与目录配置</h2>
+        <button class="icon-btn" id="closeSettings" aria-label="关闭">×</button>
+      </div>
+      <p class="modal-tip">配置保存在浏览器 localStorage，请求时随 JSON 发送，服务端不会持久化存储。</p>
+
+      <div class="config-group">
+        <h3><span class="dot dot-quark"></span>夸克网盘</h3>
+        <label class="field">
+          <span>Cookie</span>
+          <textarea data-config="quark_cookie" rows="3" placeholder="粘贴 pan.quark.cn 的完整 Cookie"></textarea>
+        </label>
+        <div class="field-row">
+          <label class="field"><span>正式资源目录 fid</span><input data-config="quark_dir" placeholder="0" /></label>
+          <label class="field"><span>临时资源目录 fid</span><input data-config="quark_dir_time" placeholder="0" /></label>
+        </div>
+      </div>
+
+      <div class="config-group">
+        <h3><span class="dot dot-baidu"></span>百度网盘</h3>
+        <label class="field">
+          <span>Cookie</span>
+          <textarea data-config="baidu_cookie" rows="3" placeholder="粘贴 pan.baidu.com 的完整 Cookie"></textarea>
+        </label>
+        <div class="field-row">
+          <label class="field"><span>正式资源目录名</span><input data-config="baidu_dir" placeholder="默认转存文件" /></label>
+          <label class="field"><span>临时资源目录名</span><input data-config="baidu_dir_time" placeholder="默认转存文件" /></label>
+        </div>
+        <label class="field"><span>新建分享密码</span><input data-config="baidu_share_pwd" placeholder="6666" /></label>
+      </div>
+
+      <div class="config-group">
+        <h3><span class="dot dot-aliyun"></span>阿里云盘</h3>
+        <label class="field">
+          <span>Refresh Token</span>
+          <textarea data-config="ali_refresh_token" rows="3" placeholder="粘贴阿里云盘 refresh_token"></textarea>
+        </label>
+        <div class="field-row">
+          <label class="field"><span>正式资源目录 file_id</span><input data-config="ali_dir" placeholder="root" /></label>
+          <label class="field"><span>临时资源目录 file_id</span><input data-config="ali_dir_time" placeholder="root" /></label>
+        </div>
+      </div>
+
+      <div class="config-group">
+        <h3><span class="dot dot-uc"></span>UC 网盘</h3>
+        <label class="field">
+          <span>Cookie</span>
+          <textarea data-config="uc_cookie" rows="3" placeholder="粘贴 drive.uc.cn 的完整 Cookie"></textarea>
+        </label>
+        <div class="field-row">
+          <label class="field"><span>正式资源目录 fid</span><input data-config="uc_dir" placeholder="0" /></label>
+          <label class="field"><span>临时资源目录 fid</span><input data-config="uc_dir_time" placeholder="0" /></label>
+        </div>
+      </div>
+
+      <div class="config-group">
+        <h3><span class="dot dot-common"></span>站点访问</h3>
+        <label class="field">
+          <span>访问密钥（站点开启保护后必填）</span>
+          <input id="settingsAccessKey" type="password" placeholder="未开启保护可留空" autocomplete="off" />
+        </label>
+      </div>
+
+      <div class="config-group">
+        <h3><span class="dot dot-common"></span>通用</h3>
+        <label class="field"><span>夸克附加文件 fid（ad_fid）</span><input data-config="ad_fid" placeholder="可留空" /></label>
+        <label class="field">
+          <span>广告屏蔽关键词（英文逗号分隔）</span>
+          <input data-config="banned_keywords" placeholder="例如：最新地址,关注公众号" />
+        </label>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="resetConfig">清空配置</button>
+        <button class="btn btn-primary" id="saveConfig">保存配置</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

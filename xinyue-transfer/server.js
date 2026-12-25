@@ -14,7 +14,7 @@ const MAX_BODY = 256 * 1024;
 
 const ACCESS_KEY = String(process.env.ACCESS_KEY || '').trim();
 const RATE_WINDOW_MS = 60 * 1000;
-const RATE_MAX_REQUESTS = 30;
+const RATE_MAX_REQUESTS = Number(process.env.RATE_LIMIT_MAX) > 0 ? Number(process.env.RATE_LIMIT_MAX) : 120;
 const rateBuckets = new Map();
 
 const MIME = {
@@ -182,7 +182,11 @@ function healthPayload() {
         aliyun: Boolean(config.ali_refresh_token),
         uc: Boolean(config.uc_cookie)
       },
-      auth_required: Boolean(ACCESS_KEY)
+      auth_required: Boolean(ACCESS_KEY),
+      rate_limit: {
+        window_ms: RATE_WINDOW_MS,
+        max_requests: RATE_MAX_REQUESTS
+      }
     }
   };
 }

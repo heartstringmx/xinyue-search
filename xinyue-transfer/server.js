@@ -260,7 +260,10 @@ async function handleApi(req, res, pathname) {
       return sendJson(res, { code: error.code || 500, message: error.message });
     }
     console.error('[transfer]', error);
-    return sendJson(res, { code: 500, message: '服务器内部错误，请稍后重试' });
+    return sendJson(res, {
+      code: 500,
+      message: `服务器内部错误：${error && error.message ? error.message : '未知异常'}`
+    });
   }
 }
 

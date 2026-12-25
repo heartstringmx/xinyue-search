@@ -139,21 +139,25 @@ function withBdclnd(cookie, bdclnd) {
 }
 
 function parseSharePage(html) {
-  const collect = (pattern) => [...html.matchAll(pattern)].map((match) => match[1]);
-  const shareIds = collect(/"shareid":(\d+?),"/);
-  const userIds = collect(/"share_uk":"(\d+?)","/);
-  const fsIds = collect(/"fs_id":(\d+?),"/);
-  const names = collect(/"server_filename":"(.+?)","/);
-  const isDirs = collect(/"isdir":(\d+?),"/);
+  try {
+    const collect = (pattern) => [...html.matchAll(pattern)].map((match) => match[1]);
+    const shareIds = collect(/"shareid":(\d+?),"/g);
+    const userIds = collect(/"share_uk":"(\d+?)","/g);
+    const fsIds = collect(/"fs_id":(\d+?),"/g);
+    const names = collect(/"server_filename":"(.+?)","/g);
+    const isDirs = collect(/"isdir":(\d+?),"/g);
 
-  if (!shareIds.length || !userIds.length || !fsIds.length || !names.length) return null;
-  return {
-    shareId: shareIds[0],
-    userId: userIds[0],
-    fsIds,
-    fileNames: [...new Set(names)],
-    isDirs
-  };
+    if (!shareIds.length || !userIds.length || !fsIds.length || !names.length) return null;
+    return {
+      shareId: shareIds[0],
+      userId: userIds[0],
+      fsIds,
+      fileNames: [...new Set(names)],
+      isDirs
+    };
+  } catch (error) {
+    return null;
+  }
 }
 
 async function getTransferParams(ctx, linkUrl) {

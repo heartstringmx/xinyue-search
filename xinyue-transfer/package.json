@@ -1,0 +1,13 @@
+{
+  "name": "xinyue-transfer-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "网盘转存 API：夸克 / 百度 / 阿里云盘 / UC",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

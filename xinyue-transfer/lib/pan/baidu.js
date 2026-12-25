@@ -92,24 +92,36 @@ async function createDir(ctx, path) {
   return res.errno;
 }
 
-async function verifyPassCode(ctx, linkUrl, passCode) {
-  const shareKey = normalizeShareId(linkUrl);
-  const res = await request(
-    ctx,
-    'POST',
-    '/share/verify',
-    {
-      surl: shareKey,
-      bdstoken: ctx.bdstoken,
-      t: Date.now(),
-      channel: 'chunlei',
-      web: '1',
-      clienttype: '0'
-    },
-    { pwd: passCode, vcode: '', vcode_str: '' }
-  );
-  if (res.errno !== 0) throw new PanError(errorMessage(res.errno));
-  return res.randsk;
+async function verifyPassCode(ctx, shareId, passCode) {
+  // 百度新版分享 ID 形如 1FCVSPfdokanJ2lkKRr2oEw（23 位），
+  // share/verify 接口需要的 surl 为去掉首位 1 的 22 位；旧链接仍兼容完整 ID。
+  const candidates = [];
+  if (shareId.length === 23 && shareId.startsWith('1')) candidates.push(shareId.slice(1));
+  candidates.push(shareId);
+
+  let lastErrno = null;
+  for (const surl of [...new Set(candidates)]) {
+    const res = await request(
+      ctx,
+      'POST',
+      '/share/verify',
+      {
+        surl,
+        bdstoken: ctx.bdstoken,
+        t: Date.now(),
+        channel: 'chunlei',
+        web: '1',
+        clienttype: '0'
+      },
+      { pwd: passCode, vcode: '', vcode_str: '' }
+    );
+    if (res.errno === 0) return res.randsk;
+    if (res.errno === -9 || res.errno === -12) {
+      throw new PanError('链接错误，提取码错误');
+    }
+    lastErrno = res.errno;
+  }
+  throw new PanError(errorMessage(lastErrno));
 }
 
 function withBdclnd(cookie, bdclnd) {
@@ -147,7 +159,12 @@ function parseSharePage(html) {
 async function getTransferParams(ctx, linkUrl) {
   const html = await requestText(linkUrl, { headers: headers(ctx), timeout: 20000 });
   const parsed = parseSharePage(html);
-  if (!parsed) throw new PanError(errorMessage(-1));
+  if (!parsed) {
+    if (/请输入提取码|输入提取码/.test(html)) {
+      throw new PanError('该百度分享需要提取码，请填写提取码，或在链接中保留 ?pwd=xxxx');
+    }
+    throw new PanError(errorMessage(-1));
+  }
   return parsed;
 }
 
@@ -241,7 +258,7 @@ async function transfer(ctx) {
   const passCode = ctx.code || '';
 
   if (passCode) {
-    const randsk = await verifyPassCode(ctx, linkUrl, passCode);
+    const randsk = await verifyPassCode(ctx, shareId, passCode);
     ctx.cookie = withBdclnd(ctx.cookie, randsk);
   }
 

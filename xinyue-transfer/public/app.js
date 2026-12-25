@@ -69,6 +69,61 @@ const PANS = [
 ];
 
 let envConfigured = { quark: false, baidu: false, aliyun: false, uc: false };
+let authRequired = false;
+
+const ACCESS_KEY_STORAGE = 'xinyue-transfer-access-key';
+
+function getAccessKey() {
+  return localStorage.getItem(ACCESS_KEY_STORAGE) || '';
+}
+
+function setAccessKey(key) {
+  if (key) localStorage.setItem(ACCESS_KEY_STORAGE, key);
+  else localStorage.removeItem(ACCESS_KEY_STORAGE);
+}
+
+function authHeaders() {
+  const headers = { 'Content-Type': 'application/json' };
+  const key = getAccessKey();
+  if (key) headers['x-access-key'] = key;
+  return headers;
+}
+
+function showAuthGate(message) {
+  const gate = document.getElementById('authGate');
+  const input = document.getElementById('authKeyInput');
+  document.getElementById('authError').textContent = message || '';
+  input.value = getAccessKey();
+  gate.hidden = false;
+  input.focus();
+}
+
+function hideAuthGate() {
+  document.getElementById('authGate').hidden = true;
+}
+
+function validateAccessKey() {
+  if (!authRequired) return Promise.resolve(true);
+  const key = getAccessKey();
+  if (!key) {
+    showAuthGate('请输入访问密钥');
+    return Promise.resolve(false);
+  }
+  return fetch('/api/auth', { headers: { 'x-access-key': key } })
+    .then((response) => response.json())
+    .then((data) => {
+      if (Number(data.code) === 200) {
+        hideAuthGate();
+        return true;
+      }
+      showAuthGate(data.message || '访问密钥错误');
+      return false;
+    })
+    .catch(() => {
+      showAuthGate('验证失败，请稍后重试');
+      return false;
+    });
+}
 
 function escapeHtml(value) {
   return String(value)
@@ -193,11 +248,16 @@ function handleSubmit(event) {
 
   fetch(pan.endpoint, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: authHeaders(),
     body: JSON.stringify(payload)
   })
     .then((response) => response.json())
-    .then((data) => showResult(card, data, Date.now() - startedAt))
+    .then((data) => {
+      if (Number(data.code) === 401) {
+        showAuthGate(data.message || '访问密钥错误');
+      }
+      showResult(card, data, Date.now() - startedAt);
+    })
     .catch((error) =>
       showResult(card, { code: 500, message: `请求失败：${error.message}` }, Date.now() - startedAt)
     )
@@ -228,6 +288,7 @@ function openSettings() {
   document.querySelectorAll('[data-config]').forEach((input) => {
     input.value = config[input.dataset.config] || '';
   });
+  document.getElementById('settingsAccessKey').value = getAccessKey();
   document.getElementById('settingsModal').hidden = false;
 }
 
@@ -241,8 +302,10 @@ function saveSettings() {
     config[input.dataset.config] = input.value.trim();
   });
   persistConfig(config);
+  setAccessKey(document.getElementById('settingsAccessKey').value.trim());
   updateChips();
   closeSettings();
+  if (authRequired) validateAccessKey();
 }
 
 function resetSettings() {
@@ -250,12 +313,16 @@ function resetSettings() {
   document.querySelectorAll('[data-config]').forEach((input) => {
     input.value = DEFAULT_CONFIG[input.dataset.config] || '';
   });
+  setAccessKey('');
+  document.getElementById('settingsAccessKey').value = '';
   updateChips();
+  if (authRequired) showAuthGate('请输入访问密钥');
 }
 
 function updateCurlSample() {
   const sample = `curl -X POST '${location.origin}/api/transfer' \\
   -H 'Content-Type: application/json' \\
+  -H 'x-access-key: 你的访问密钥' \\
   -d '{
     "url": "https://pan.quark.cn/s/xxxxxxxx",
     "code": "",
@@ -273,8 +340,12 @@ function checkHealth() {
     .then((response) => response.json())
     .then((data) => {
       if (data && data.code === 200) {
-        envConfigured = (data.data && data.data.env_configured) || envConfigured;
+        const info = data.data || {};
+        envConfigured = info.env_configured || envConfigured;
+        authRequired = Boolean(info.auth_required);
         document.getElementById('healthText').textContent = '服务正常 · 支持 4 个网盘';
+        if (authRequired) validateAccessKey();
+        else hideAuthGate();
       }
     })
     .catch(() => {
@@ -315,6 +386,22 @@ function bindEvents() {
       button.textContent = '已复制';
       setTimeout(() => (button.textContent = '复制'), 1200);
     });
+  });
+
+  const submitKey = () => {
+    const key = document.getElementById('authKeyInput').value.trim();
+    if (!key) {
+      document.getElementById('authError').textContent = '请输入访问密钥';
+      return;
+    }
+    setAccessKey(key);
+    validateAccessKey().then((ok) => {
+      if (ok) hideAuthGate();
+    });
+  };
+  document.getElementById('authSubmit').addEventListener('click', submitKey);
+  document.getElementById('authKeyInput').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') submitKey();
   });
 }
 

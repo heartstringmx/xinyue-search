@@ -3,6 +3,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { PanError, isBlank } = require('./lib/util');
 const { transfer, detectPan } = require('./lib/transfer');
 
@@ -10,6 +11,11 @@ const PORT = Number(process.env.PORT) || 8000;
 const HOST = '0.0.0.0';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const MAX_BODY = 256 * 1024;
+
+const ACCESS_KEY = String(process.env.ACCESS_KEY || '').trim();
+const RATE_WINDOW_MS = 60 * 1000;
+const RATE_MAX_REQUESTS = 30;
+const rateBuckets = new Map();
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -45,6 +51,37 @@ function envConfig() {
     config[key] = process.env[envName] || '';
   }
   return config;
+}
+
+function getClientIp(req) {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (forwarded) return String(forwarded).split(',')[0].trim();
+  return req.socket.remoteAddress || 'unknown';
+}
+
+function allowRequest(ip) {
+  const now = Date.now();
+  const bucket = rateBuckets.get(ip);
+  if (!bucket || now - bucket.start >= RATE_WINDOW_MS) {
+    rateBuckets.set(ip, { start: now, count: 1 });
+    if (rateBuckets.size > 5000) {
+      for (const [key, value] of rateBuckets) {
+        if (now - value.start >= RATE_WINDOW_MS) rateBuckets.delete(key);
+      }
+    }
+    return true;
+  }
+  if (bucket.count >= RATE_MAX_REQUESTS) return false;
+  bucket.count += 1;
+  return true;
+}
+
+function isAccessKeyValid(provided) {
+  if (!ACCESS_KEY) return true;
+  const providedBuffer = Buffer.from(String(provided || ''));
+  const expectedBuffer = Buffer.from(ACCESS_KEY);
+  if (providedBuffer.length !== expectedBuffer.length) return false;
+  return crypto.timingSafeEqual(providedBuffer, expectedBuffer);
 }
 
 function mergeConfig(overrides) {
@@ -144,7 +181,8 @@ function healthPayload() {
         baidu: Boolean(config.baidu_cookie),
         aliyun: Boolean(config.ali_refresh_token),
         uc: Boolean(config.uc_cookie)
-      }
+      },
+      auth_required: Boolean(ACCESS_KEY)
     }
   };
 }
@@ -152,6 +190,17 @@ function healthPayload() {
 async function handleApi(req, res, pathname) {
   if (req.method === 'GET' && pathname === '/api/health') {
     return sendJson(res, healthPayload());
+  }
+
+  if (!allowRequest(getClientIp(req))) {
+    return sendJson(res, { code: 429, message: '请求过于频繁，请稍后再试' }, 429);
+  }
+
+  if (req.method === 'GET' && pathname === '/api/auth') {
+    if (!isAccessKeyValid(req.headers['x-access-key'])) {
+      return sendJson(res, { code: 401, message: '访问密钥错误' }, 401);
+    }
+    return sendJson(res, { code: 200, message: 'ok', data: { auth_required: true } });
   }
 
   const panRoutes = {
@@ -175,6 +224,10 @@ async function handleApi(req, res, pathname) {
     body = await readBody(req);
   } catch (error) {
     return sendJson(res, { code: error.code || 400, message: error.message }, 400);
+  }
+
+  if (!isAccessKeyValid(req.headers['x-access-key'] || body.access_key)) {
+    return sendJson(res, { code: 401, message: '缺少或错误的访问密钥' }, 401);
   }
 
   const panOverride = panRoutes[pathname];
@@ -212,7 +265,7 @@ const server = http.createServer((req, res) => {
   const pathname = url.pathname;
 
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-access-key');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
 
   if (req.method === 'OPTIONS') {

@@ -119,6 +119,7 @@
       <div class="doc-block note-block">
         <h3>说明</h3>
         <ul>
+          <li>站点启用访问密钥后，所有接口请求需在请求头携带 <code>x-access-key</code>，或在 JSON 中传 <code>access_key</code>。</li>
           <li>阿里云盘接口对海外服务器调用较敏感，若失败请检查网络出口。</li>
           <li>转存属于耗时操作，通常需要数秒到数十秒，请勿重复提交。</li>
           <li>Cookie / Token 属于敏感信息，请勿在公开环境分享。</li>
@@ -132,6 +133,19 @@
     <span>xinyue-transfer-api · 参考 xinyue-search 网盘转存实现</span>
     <span id="healthText">接口状态检测中…</span>
   </footer>
+
+  <div class="auth-gate" id="authGate" hidden>
+    <div class="auth-panel">
+      <span class="auth-mark">锁</span>
+      <h2>需要访问密钥</h2>
+      <p>站点已开启访问保护，请输入访问密钥后继续使用。</p>
+      <div class="auth-form">
+        <input id="authKeyInput" type="password" placeholder="请输入访问密钥" autocomplete="off" />
+        <button class="btn btn-primary" id="authSubmit">验证并进入</button>
+      </div>
+      <p class="auth-error" id="authError"></p>
+    </div>
+  </div>
 
   <div class="modal" id="settingsModal" hidden>
     <div class="modal-panel">
@@ -188,6 +202,14 @@
           <label class="field"><span>正式资源目录 fid</span><input data-config="uc_dir" placeholder="0" /></label>
           <label class="field"><span>临时资源目录 fid</span><input data-config="uc_dir_time" placeholder="0" /></label>
         </div>
+      </div>
+
+      <div class="config-group">
+        <h3><span class="dot dot-common"></span>站点访问</h3>
+        <label class="field">
+          <span>访问密钥（站点开启保护后必填）</span>
+          <input id="settingsAccessKey" type="password" placeholder="未开启保护可留空" autocomplete="off" />
+        </label>
       </div>
 
       <div class="config-group">
